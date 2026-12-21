@@ -1,0 +1,5 @@
+#include "bl_trust.h"
+
+const char* bl_ca_pem() {
+    return R"PEM(@roots@)PEM";
+}
