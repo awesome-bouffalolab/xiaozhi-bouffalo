@@ -1,0 +1,26 @@
+# SDK 6ad4b726 paired with wl80211 e34c1ea: the initializer has an optional
+# member absent from this driver's callback table. Never change the driver's
+# ABI, suppress -Werror, or edit the SDK. Drop just the unused initializer in
+# the build tree when the callback has no functionality (PMKSA cache off).
+set(wireless "$ENV{BL_SDK_BASE}/components/wireless")
+set(wpa_dir "${wireless}/bl_wpa_supplicant/src/bl_supplicant")
+set(wpa_table "${wireless}/wl80211/include/supplicant.h")
+set(wpa_src "${wpa_dir}/bl_wpa_main.c")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${wpa_table}" "${wpa_src}")
+file(READ "${wpa_table}" driver_header)
+file(READ "${wpa_src}" supplicant_src)
+set(extra_cb ".wpa_sta_connect_failed = wpa_sta_connect_failed,")
+string(FIND "${supplicant_src}" "${extra_cb}" extra_cb_pos)
+if(NOT driver_header MATCHES "wpa_sta_connect_failed" AND NOT extra_cb_pos EQUAL -1)
+    if(CONFIG_PMKSA_CACHE OR NOT supplicant_src MATCHES "wpa_sta_connect_failed\\([^)]*\\) [{][\r\n]+#ifdef CONFIG_PMKSA_CACHE")
+        message(FATAL_ERROR "Use matching SDK/WL80211 revisions for PMKSA support")
+    endif()
+    get_target_property(wpa_sources libbl_wpa_supplicant SOURCES)
+    list(FILTER wpa_sources EXCLUDE REGEX "(^|/)bl_wpa_main[.]c$")
+    string(REPLACE "${extra_cb}" "/* wl80211: no PMKSA callback slot */" local_wpa "${supplicant_src}")
+    set(generated_wpa "${CMAKE_CURRENT_BINARY_DIR}/bl_wpa_main.c")
+    file(WRITE "${generated_wpa}" "${local_wpa}")
+    set_property(TARGET libbl_wpa_supplicant PROPERTY SOURCES "${wpa_sources};${generated_wpa}")
+    target_include_directories(libbl_wpa_supplicant PRIVATE "${wpa_dir}")
+    message(STATUS "WL80211: using SDK callback layout without PMKSA extension")
+endif()
